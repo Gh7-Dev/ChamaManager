@@ -46,6 +46,8 @@ public class RecordRepaymentPanel extends JPanel {
 
         setLayout(new BorderLayout(8, 8));
         setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        Theme.styleTable(loansTable, 7);
+        loansTable.getColumnModel().getColumn(7).setPreferredWidth(110);
 
         loansTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         loansTable.getSelectionModel().addListSelectionListener(e -> {

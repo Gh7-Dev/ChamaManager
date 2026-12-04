@@ -1,65 +1,90 @@
 package chamamanager.presentation;
 
+import chamamanager.dao.LoanDAO;
+import chamamanager.dao.RepaymentDAO;
 import chamamanager.exceptions.DataAccessException;
-import chamamanager.model.Contribution;
 import chamamanager.logic.ContributionService;
-
+import chamamanager.logic.LoanService;
+import chamamanager.model.Contribution;
+import chamamanager.model.Member;
+import java.awt.*;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
-import java.awt.*;
 
 /**
- * Screen 3: Treasurer dashboard. Talks to ContributionService only.
- * Loan approval is not here any more: it belongs to Person C's LoanService
- * (add a "Pending Loans" tab that calls LoanService once it is ready).
+ * Screen 3: Treasurer dashboard. Hosts contributions, members, loans and
+ * repayments as tabs. Styled with {@link Theme}.
  */
 public class TreasurerDashboard extends JFrame {
 
+    private final Member treasurer;
     private final ContributionService service = new ContributionService();
+    private final LoanService loanService = new LoanService(new LoanDAO(), new RepaymentDAO());
+
     private final DefaultTableModel contribModel = new DefaultTableModel(
             new String[]{"ID", "Member", "Amount", "Date paid", "Period", "Status"}, 0) {
-        @Override public boolean isCellEditable(int r, int c) { return false; }
+        @Override
+        public boolean isCellEditable(int r, int c) {
+            return false;
+        }
     };
     private final JTable contribTable = new JTable(contribModel);
     private final JLabel totalLabel = new JLabel(" ");
 
-    public TreasurerDashboard() {
-        super("Treasurer Dashboard");
+    private LoanPanel loanPanel;
+    private RecordRepaymentPanel repaymentPanel;
+
+    public TreasurerDashboard(Member treasurer) {
+        super("Chama Manager - Treasurer Dashboard");
+        this.treasurer = treasurer;
         setDefaultCloseOperation(EXIT_ON_CLOSE);
-        setSize(760, 480);
+        setSize(1000, 600);
         setLocationRelativeTo(null);
+        setLayout(new BorderLayout(0, 8));
+
+        add(Theme.header("Welcome, " + treasurer.getFullName()), BorderLayout.NORTH);
+
+        loanPanel = new LoanPanel(loanService, treasurer.getId(), treasurer.getRole());
+        repaymentPanel = new RecordRepaymentPanel(loanService, treasurer.getRole());
 
         JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("Pending Contributions", buildPanel());
+        tabs.addTab("Pending Contributions", buildPendingPanel());
+        tabs.addTab("Manage Members", new ManageMembersPanel());
+        tabs.addTab("Loans", loanPanel);
+        tabs.addTab("Repayments", repaymentPanel);
+        // Reload loan data whenever the treasurer switches tabs, so an approval
+        // made on "Loans" shows up on "Repayments" straight away.
+        tabs.addChangeListener(e -> {
+            loanPanel.refresh();
+            repaymentPanel.refresh();
+        });
+
+        JPanel center = new JPanel(new BorderLayout());
+        Theme.padPage(center);
+        center.add(tabs, BorderLayout.CENTER);
+        add(center, BorderLayout.CENTER);
 
         JButton recordBtn = new JButton("Record Contribution");
         JButton reportsBtn = new JButton("Reports");
         recordBtn.addActionListener(e -> new RecordContributionPanel().setVisible(true));
         reportsBtn.addActionListener(e -> new ReportsPanel().setVisible(true));
-
-        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        top.add(recordBtn);
-        top.add(reportsBtn);
-
-        add(top, BorderLayout.NORTH);
-        add(tabs, BorderLayout.CENTER);
-        add(totalLabel, BorderLayout.SOUTH);
+        add(Theme.footer(totalLabel, recordBtn, reportsBtn), BorderLayout.SOUTH);
 
         refresh();
     }
 
-    private JPanel buildPanel() {
+    private JPanel buildPendingPanel() {
         JButton approve = new JButton("Approve");
         JButton reject = new JButton("Reject");
         approve.addActionListener(e -> decide(true));
         reject.addActionListener(e -> decide(false));
 
-        JPanel buttons = new JPanel();
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         buttons.add(approve);
         buttons.add(reject);
 
         JPanel p = new JPanel(new BorderLayout());
-        p.add(new JScrollPane(contribTable), BorderLayout.CENTER);
+        p.add(Theme.tablePanel("Contributions awaiting confirmation", contribTable, 5), BorderLayout.CENTER);
         p.add(buttons, BorderLayout.SOUTH);
         return p;
     }
@@ -94,14 +119,10 @@ public class TreasurerDashboard extends JFrame {
                 contribModel.addRow(new Object[]{c.getId(), c.getMemberId(), c.getAmount(),
                     c.getContributionDate(), c.getPeriod(), c.getStatus()});
             }
-            totalLabel.setText("  Approved contributions total: " + service.getApprovedTotal());
+            totalLabel.setText("Approved contributions total: KES "
+                    + String.format("%,.2f", service.getApprovedTotal()));
         } catch (DataAccessException ex) {
             JOptionPane.showMessageDialog(this, "Database error: " + ex.getMessage());
         }
-    }
-
-    // Run this class to open the Treasurer dashboard
-    public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> new TreasurerDashboard().setVisible(true));
     }
 }

@@ -2,10 +2,8 @@ package chamamanager.presentation;
 
 import chamamanager.exceptions.DataAccessException;
 import chamamanager.exceptions.DuplicateContributionException;
-import chamamanager.model.Contribution;
 import chamamanager.logic.ContributionService;
-
-import javax.swing.*;
+import chamamanager.model.Contribution;
 import java.awt.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -13,8 +11,11 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.Date;
+import javax.swing.*;
 
-/** Screen 1: record a contribution. Talks to ContributionService only. */
+/**
+ * Screen 1: record a contribution. Talks to ContributionService only.
+ */
 public class RecordContributionPanel extends JFrame {
 
     private final ContributionService service = new ContributionService();
@@ -60,14 +61,23 @@ public class RecordContributionPanel extends JFrame {
         setLocationRelativeTo(null);
     }
 
+    public RecordContributionPanel(int fixedmemberId) {
+        this();
+        memberIdField.setText(String.valueOf(fixedmemberId));
+        memberIdField.setEditable(false);
+    }
+
     private void addRow(JPanel p, GridBagConstraints g, int row, String label, JComponent field) {
-        g.gridx = 0; g.gridy = row;
+        g.gridx = 0;
+        g.gridy = row;
         p.add(new JLabel(label), g);
         g.gridx = 1;
         p.add(field, g);
     }
 
-    /** Reads the picker as YYYY-MM, e.g. 2026-10. */
+    /**
+     * Reads the picker as YYYY-MM, e.g. 2026-10.
+     */
     private String selectedPeriod() {
         Date d = (Date) periodPicker.getValue();
         return YearMonth.from(d.toInstant().atZone(ZoneId.systemDefault())).toString();
@@ -98,7 +108,9 @@ public class RecordContributionPanel extends JFrame {
     }
 
     private void clear() {
-        memberIdField.setText("");
+        if (memberIdField.isEditable()) {
+            memberIdField.setText("");
+        }
         amountField.setText("");
         dateField.setText(LocalDate.now().toString());
         periodPicker.setValue(new Date());

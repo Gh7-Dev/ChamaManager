@@ -47,8 +47,8 @@ public class LoanPanel extends JPanel {
     private final JButton rejectButton = new JButton("Reject");
 
     private final DefaultTableModel loansModel = readOnlyModel(
-            "Loan ID", "Member ID", "Principal (KES)", "Rate", "Issued", "Due", "Status",
-            "Total payable (KES)", "Outstanding (KES)");
+            "Loan ID", "MemberID", "Principal", "Rate", "Issued", "Due", "Status",
+            "Total payable", "Outstanding");
     private final JTable loansTable = new JTable(loansModel);
 
     public LoanPanel(LoanService loanService, int memberId, String role) {
@@ -59,6 +59,8 @@ public class LoanPanel extends JPanel {
 
         setLayout(new BorderLayout(8, 8));
         setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        Theme.styleTable(loansTable, COL_STATUS);
+        loansTable.getColumnModel().getColumn(COL_STATUS).setPreferredWidth(110);
 
         loansTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         loansTable.setRowSelectionAllowed(true);
@@ -83,15 +85,17 @@ public class LoanPanel extends JPanel {
 
     // ------------------------------------------------------------ layout
     private JPanel buildApplyPanel() {
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        JPanel panel = new JPanel(new BorderLayout(0, 4));
         panel.setBorder(BorderFactory.createTitledBorder("Apply for a loan (member #" + memberId + ")"));
         panel.setAlignmentX(LEFT_ALIGNMENT);
         JButton applyButton = new JButton("Apply");
         applyButton.addActionListener(e -> onApply());
-        panel.add(savingsLabel);
-        panel.add(new JLabel("Amount (KES):"));
-        panel.add(principalField);
-        panel.add(applyButton);
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        row.add(new JLabel("Amount(KES):"));
+        row.add(principalField);
+        row.add(applyButton);
+        panel.add(savingsLabel, BorderLayout.NORTH);
+        panel.add(row, BorderLayout.CENTER);
         return panel;
     }
 

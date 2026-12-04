@@ -1,12 +1,10 @@
-
 package chamamanager.presentation;
 
 import chamamanager.exceptions.InvalidLoginException;
 import chamamanager.logic.AuthService;
 import chamamanager.model.Member;
-
-import javax.swing.*;
 import java.awt.*;
+import javax.swing.*;
 
 public class LoginFrame extends JFrame {
 
@@ -83,30 +81,20 @@ public class LoginFrame extends JFrame {
 
             // Route using the role retrieved from the database
             if ("TREASURER".equalsIgnoreCase(member.getRole())) {
-    JOptionPane.showMessageDialog(
-            this,
-            "Welcome, Treasurer!",
-            "Login Successful",
-            JOptionPane.INFORMATION_MESSAGE
-    );
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Welcome, Treasurer!",
+                        "Login Successful",
+                        JOptionPane.INFORMATION_MESSAGE
+                );
 
-    ManageMembersPanel manageMembers = new ManageMembersPanel();
+                new TreasurerDashboard(member).setVisible(true);
 
-    JFrame manageFrame = new JFrame("Chama Manager - Manage Members");
-    manageFrame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-    manageFrame.setSize(800, 500);
-    manageFrame.setLocationRelativeTo(null);
-    manageFrame.add(manageMembers);
-    manageFrame.setVisible(true);
+                this.dispose();
 
-    this.dispose();
+            } else {
 
-} else {
-
-            
-
-                MemberDashboard dashboard =
-                        new MemberDashboard(member.getFullName());
+                MemberDashboard dashboard = new MemberDashboard(member);
 
                 dashboard.setVisible(true);
                 this.dispose();
