@@ -18,11 +18,16 @@ import javax.swing.*;
  */
 public class RecordContributionPanel extends JFrame {
 
+    private static final String HINT = "New contributions stay PENDING until the Treasurer approves them.";
+    private static final int MESSAGE_WIDTH = 440;  // footer message area, wraps inside this
+    private static final int MAX_MESSAGE_CHARS = 140; // longer text is shortened (full text in tooltip)
+
     private final ContributionService service = new ContributionService();
     private final JTextField memberIdField = new JTextField(15);
     private final JTextField amountField = new JTextField(15);
     private final JTextField dateField = new JTextField(LocalDate.now().toString(), 15);
     private final JSpinner periodPicker = new JSpinner(new SpinnerDateModel());
+    private final JLabel messageLabel = new JLabel();
 
     public RecordContributionPanel() {
         super("Record Contribution");
@@ -33,13 +38,13 @@ public class RecordContributionPanel extends JFrame {
         periodPicker.setValue(new Date());
 
         JPanel form = new JPanel(new GridBagLayout());
-        form.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+        Theme.padPage(form);
         GridBagConstraints g = new GridBagConstraints();
-        g.insets = new Insets(5, 5, 5, 5);
+        g.insets = new Insets(6, 6, 6, 6);
         g.anchor = GridBagConstraints.WEST;
 
         addRow(form, g, 0, "Member ID:", memberIdField);
-        addRow(form, g, 1, "Amount:", amountField);
+        addRow(form, g, 1, "Amount (KES):", amountField);
         addRow(form, g, 2, "Date paid (yyyy-MM-dd):", dateField);
         addRow(form, g, 3, "Period (YYYY-MM):", periodPicker);
 
@@ -48,14 +53,16 @@ public class RecordContributionPanel extends JFrame {
         saveBtn.addActionListener(e -> save());
         clearBtn.addActionListener(e -> clear());
 
-        JPanel buttons = new JPanel();
-        buttons.add(saveBtn);
-        buttons.add(clearBtn);
+        // Room for two wrapped lines so a long message is never cut off
+        messageLabel.setVerticalAlignment(SwingConstants.TOP);
+        int lineHeight = messageLabel.getFontMetrics(messageLabel.getFont()).getHeight();
+        messageLabel.setPreferredSize(new Dimension(MESSAGE_WIDTH, lineHeight * 2));
+        showMessage(HINT, Theme.MUTED);
 
-        add(new JLabel("New contributions stay PENDING until the Treasurer approves them.",
-                SwingConstants.CENTER), BorderLayout.NORTH);
+        add(Theme.header("Record Contribution"), BorderLayout.NORTH);
         add(form, BorderLayout.CENTER);
-        add(buttons, BorderLayout.SOUTH);
+        // Primary action on the right, secondary to its left
+        add(Theme.footer(messageLabel, clearBtn, saveBtn), BorderLayout.SOUTH);
 
         pack();
         setLocationRelativeTo(null);
@@ -91,8 +98,8 @@ public class RecordContributionPanel extends JFrame {
             Contribution c = new Contribution(memberId, amount, date, selectedPeriod());
 
             if (service.record(c)) {
-                JOptionPane.showMessageDialog(this, "Saved. Status: PENDING Treasurer approval.");
                 clear();
+                showMessage("Saved. Status: PENDING Treasurer approval.", Theme.GREEN);
             }
         } catch (NumberFormatException ex) {
             error("Member ID and amount must be valid numbers.");
@@ -108,6 +115,7 @@ public class RecordContributionPanel extends JFrame {
     }
 
     private void clear() {
+        // Keep the member ID when it is locked (opened from the member dashboard)
         if (memberIdField.isEditable()) {
             memberIdField.setText("");
         }
@@ -116,7 +124,18 @@ public class RecordContributionPanel extends JFrame {
         periodPicker.setValue(new Date());
     }
 
+    private void showMessage(String msg, Color colour) {
+        String text = msg == null ? "" : msg;
+        String shown = text.length() > MAX_MESSAGE_CHARS
+                ? text.substring(0, MAX_MESSAGE_CHARS - 3) + "..." : text;
+        messageLabel.setForeground(colour);
+        messageLabel.setText("<html><body style='width:" + (MESSAGE_WIDTH - 10) + "px'>"
+                + shown.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                + "</body></html>");
+        messageLabel.setToolTipText(text); // full text on hover
+    }
+
     private void error(String msg) {
-        JOptionPane.showMessageDialog(this, msg, "Error", JOptionPane.ERROR_MESSAGE);
+        showMessage(msg, Theme.RED);
     }
 }
