@@ -4,6 +4,7 @@ import chamamanager.exceptions.DataAccessException;
 import chamamanager.logic.LoanService;
 import chamamanager.logic.LoanService.ArrearsEntry;
 import chamamanager.model.Loan;
+import chamamanager.model.Member;
 import chamamanager.model.Repayment;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
@@ -29,8 +30,7 @@ import javax.swing.table.DefaultTableModel;
 public class RecordRepaymentPanel extends JPanel {
 
     private final LoanService loanService;
-    private final String role;
-
+    private final Member member;
     private final DefaultTableModel loansModel = readOnlyModel(
             "Loan ID", "Member ID", "Total payable (KES)", "Repaid (KES)", "Outstanding (KES)",
             "Due date", "Days overdue", "Status");
@@ -40,9 +40,9 @@ public class RecordRepaymentPanel extends JPanel {
     private final JTextField amountField = new JTextField(10);
     private final JButton recordButton = new JButton("Record repayment");
 
-    public RecordRepaymentPanel(LoanService loanService, String role) {
+    public RecordRepaymentPanel(LoanService loanService, Member member) {
         this.loanService = loanService;
-        this.role = role;
+        this.member = member;
 
         setLayout(new BorderLayout(8, 8));
         setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
@@ -71,7 +71,7 @@ public class RecordRepaymentPanel extends JPanel {
         controls.add(new JLabel("Amount (KES):"));
         controls.add(amountField);
         controls.add(recordButton);
-        if (!LoanService.ROLE_TREASURER.equals(role)) {
+        if (member != null && "TREASURER".equalsIgnoreCase(member.getRole())) {
             amountField.setEnabled(false);
             recordButton.setEnabled(false);
             controls.add(new JLabel("Only the treasurer can record repayments."));
@@ -91,7 +91,7 @@ public class RecordRepaymentPanel extends JPanel {
         int loanId = (Integer) loansModel.getValueAt(row, 0);
         try {
             BigDecimal amount = new BigDecimal(amountField.getText().trim().replace(",", ""));
-            loanService.recordRepayment(role, loanId, amount.doubleValue());
+            loanService.recordRepayment(member, loanId, amount.doubleValue());
             BigDecimal left = loanService.getOutstandingBalance(loanId);
             String message = String.format("Recorded KES %,.2f against loan #%d. ", amount, loanId)
                     + (left.signum() == 0 ? "Loan fully repaid: status is now PAID."

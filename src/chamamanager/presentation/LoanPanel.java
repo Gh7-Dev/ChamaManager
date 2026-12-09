@@ -3,6 +3,7 @@ package chamamanager.presentation;
 import chamamanager.exceptions.DataAccessException;
 import chamamanager.logic.LoanService;
 import chamamanager.model.Loan;
+import chamamanager.model.Member;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.math.BigDecimal;
@@ -34,7 +35,7 @@ public class LoanPanel extends JPanel {
 
     private final LoanService loanService;
     private final int memberId;
-    private final String role;
+    private final Member member;
     private final boolean treasurer;
 
     private final JLabel savingsLabel = new JLabel();
@@ -51,11 +52,11 @@ public class LoanPanel extends JPanel {
             "Total payable", "Outstanding");
     private final JTable loansTable = new JTable(loansModel);
 
-    public LoanPanel(LoanService loanService, int memberId, String role) {
+    public LoanPanel(LoanService loanService, int memberId, Member member) {
         this.loanService = loanService;
         this.memberId = memberId;
-        this.role = role;
-        this.treasurer = LoanService.ROLE_TREASURER.equals(role);
+        this.member = member;
+        this.treasurer = member != null && "TREASURER".equalsIgnoreCase(member.getRole());
 
         setLayout(new BorderLayout(8, 8));
         setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
@@ -157,7 +158,7 @@ public class LoanPanel extends JPanel {
             BigDecimal ratePercent = new BigDecimal(rateField.getText().trim());
             double rate = ratePercent.divide(BigDecimal.valueOf(100)).doubleValue();
             LocalDate due = LocalDate.parse(dueField.getText().trim());
-            loanService.approveLoan(role, loanId, rate, due);
+            loanService.approveLoan(member, loanId, rate, due);
             info("Loan #" + loanId + " approved and issued. Status: ACTIVE.");
             refresh();
         } catch (Exception ex) {
@@ -171,7 +172,7 @@ public class LoanPanel extends JPanel {
             return;
         }
         try {
-            loanService.rejectLoan(role, loanId);
+            loanService.rejectLoan(member, loanId);
             info("Loan #" + loanId + " rejected.");
             refresh();
         } catch (Exception ex) {

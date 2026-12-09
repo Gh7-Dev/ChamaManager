@@ -6,6 +6,7 @@ import chamamanager.exceptions.InsufficientSavingsException;
 import chamamanager.exceptions.InvalidRepaymentException;
 import chamamanager.exceptions.LoanStateException;
 import chamamanager.model.Loan;
+import chamamanager.model.Member;
 import chamamanager.model.Repayment;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -36,11 +37,7 @@ public class LoanService {
      * and cannot take repayments. true = defaulted loans stay collectable
      * (still listed in arrears, repayments allowed, can still reach PAID).
      */
-    public static final boolean COLLECT_ON_DEFAULTED = false;
-
-    // TEMP: replace with Person A's role constant/check once merged.
-    public static final String ROLE_TREASURER = "TREASURER";
-
+    public static final boolean COLLECT_ON_DEFAULTED = true;
     public static final String STATUS_PENDING = "PENDING";
     public static final String STATUS_REJECTED = "REJECTED";
     public static final String STATUS_ACTIVE = "ACTIVE";
@@ -48,11 +45,13 @@ public class LoanService {
     public static final String STATUS_DEFAULTED = "DEFAULTED";
 
     private final LoanDAO loanDAO;
+    private final ContributionService contributionService;
     private final RepaymentDAO repaymentDAO;
 
     public LoanService(LoanDAO loanDAO, RepaymentDAO repaymentDAO) {
         this.loanDAO = loanDAO;
         this.repaymentDAO = repaymentDAO;
+        this.contributionService = new ContributionService();
     }
 
     /**
@@ -84,9 +83,8 @@ public class LoanService {
     }
 
     // ------------------------------------------------------------ savings/limit
-    // TEMP: delegates to LoanDAO's own query until Person B's total is merged.
     public BigDecimal getConfirmedSavings(int memberId) {
-        return loanDAO.getConfirmedSavings(memberId).setScale(2, RoundingMode.HALF_UP);
+        return contributionService.getConfirmedTotalByMember(memberId).setScale(2, RoundingMode.HALF_UP);
     }
 
     public BigDecimal getBorrowLimit(int memberId) {
@@ -102,7 +100,8 @@ public class LoanService {
      *
      * @throws InsufficientSavingsException if principal is more than the borrow
      * limit
-     * @throws LoanStateException if the member already has an ACTIVE loan
+     * @throws LoanStateException if the member already has an ACTIVE loan or a
+     * PENDING loan
      */
     public Loan applyForLoan(int memberId, double principal)
             throws InsufficientSavingsException, LoanStateException {
@@ -111,6 +110,7 @@ public class LoanService {
             throw new IllegalArgumentException("Loan amount must be greater than zero.");
         }
         checkNoActiveLoan(memberId);
+        checkNoPendingLoan(memberId);
         checkBorrowLimit(memberId, amount);
 
         Loan loan = new Loan();
@@ -126,11 +126,12 @@ public class LoanService {
      * Treasurer approves a PENDING loan. Approval = issue: the loan becomes
      * ACTIVE immediately, date_issued = today.
      *
+     * @param caller
      * @param interestRate as a fraction, e.g. 0.10 for 10%
      */
-    public Loan approveLoan(String callerRole, int loanId, double interestRate, LocalDate dueDate)
+    public Loan approveLoan(Member caller, int loanId, double interestRate, LocalDate dueDate)
             throws LoanStateException, InsufficientSavingsException {
-        requireTreasurer(callerRole);
+        requireTreasurer(caller);
         Loan loan = requireLoan(loanId);
         if (!STATUS_PENDING.equals(loan.getStatus())) {
             throw new LoanStateException("Loan #" + loanId + " is " + loan.getStatus()
@@ -154,8 +155,8 @@ public class LoanService {
     /**
      * Treasurer rejects a PENDING loan.
      */
-    public void rejectLoan(String callerRole, int loanId) throws LoanStateException {
-        requireTreasurer(callerRole);
+    public void rejectLoan(Member caller, int loanId) throws LoanStateException {
+        requireTreasurer(caller);
         Loan loan = requireLoan(loanId);
         if (!STATUS_PENDING.equals(loan.getStatus())) {
             throw new LoanStateException("Loan #" + loanId + " is " + loan.getStatus()
@@ -200,10 +201,12 @@ public class LoanService {
     /**
      * Treasurer records a repayment (partial allowed). Blocks overpaying. When
      * the balance reaches 0 the loan becomes PAID in the same transaction.
+     *
+     * @throws chamamanager.exceptions.InvalidRepaymentException
      */
-    public Repayment recordRepayment(String callerRole, int loanId, double amountPaid)
+    public Repayment recordRepayment(Member caller, int loanId, double amountPaid)
             throws InvalidRepaymentException {
-        requireTreasurer(callerRole);
+        requireTreasurer(caller);
         BigDecimal amount = BigDecimal.valueOf(amountPaid);
         if (amount.signum() <= 0) {
             throw new InvalidRepaymentException("Repayment amount must be greater than zero.");
@@ -221,7 +224,7 @@ public class LoanService {
                 || (COLLECT_ON_DEFAULTED && STATUS_DEFAULTED.equals(loan.getStatus()));
         if (!repayable) {
             throw new InvalidRepaymentException("Loan #" + loanId + " is " + loan.getStatus()
-                    + ". Repayments are only accepted for ACTIVE loans.");
+                    + ". Repayments are only accepted for ACTIVE and DEFAULTED loans.");
         }
         BigDecimal outstanding = getOutstandingBalance(loan);
         if (amount.compareTo(outstanding) > 0) {
@@ -335,9 +338,8 @@ public class LoanService {
         return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP);
     }
 
-    // TEMP: replace with Person A's role check once merged.
-    private void requireTreasurer(String callerRole) {
-        if (!ROLE_TREASURER.equals(callerRole)) {
+    private void requireTreasurer(Member caller) {
+        if (caller == null || !"TREASURER".equals(caller.getRole())) {
             throw new SecurityException("Only the treasurer can do this.");
         }
     }
@@ -354,6 +356,13 @@ public class LoanService {
         if (!loanDAO.getByMemberAndStatus(memberId, STATUS_ACTIVE).isEmpty()) {
             throw new LoanStateException("Member #" + memberId + " already has an ACTIVE loan. "
                     + "Only one active loan at a time is allowed.");
+        }
+    }
+
+    private void checkNoPendingLoan(int memberId) throws LoanStateException {
+        if (!loanDAO.getByMemberAndStatus(memberId, STATUS_PENDING).isEmpty()) {
+            throw new LoanStateException("Member #" + memberId + " already has a PENDING loan awaiting approval."
+                    + " Only one pending loan at a time is allowed");
         }
     }
 

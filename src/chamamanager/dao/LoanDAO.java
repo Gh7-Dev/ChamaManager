@@ -3,7 +3,6 @@ package chamamanager.dao;
 import chamamanager.exceptions.DataAccessException;
 import chamamanager.model.Loan;
 import chamamanager.util.DBConnection;
-import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -27,7 +26,8 @@ public class LoanDAO implements CrudOperations<Loan> {
         String sql = "INSERT INTO loans "
                 + "(member_id, principal, interest_rate, date_issued, due_date, status) "
                 + "VALUES (?, ?, ?, ?, ?, ?)";
-        try (Connection conn = DBConnection.getConnection(); PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setInt(1, item.getMemberId());
             ps.setDouble(2, item.getPrincipal());
             bindRate(ps, 3, item);
@@ -51,7 +51,8 @@ public class LoanDAO implements CrudOperations<Loan> {
     @Override
     public Loan getById(int id) {
         String sql = "SELECT * FROM loans WHERE loan_id = ?";
-        try (Connection conn = DBConnection.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
@@ -84,7 +85,8 @@ public class LoanDAO implements CrudOperations<Loan> {
         String sql = "UPDATE loans SET member_id = ?, principal = ?, "
                 + "interest_rate = ?, date_issued = ?, due_date = ?, status = ? "
                 + "WHERE loan_id = ?";
-        try (Connection conn = DBConnection.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, item.getMemberId());
             ps.setDouble(2, item.getPrincipal());
             bindRate(ps, 3, item);
@@ -102,7 +104,8 @@ public class LoanDAO implements CrudOperations<Loan> {
     @Override
     public void delete(int id) {
         String sql = "DELETE FROM loans WHERE loan_id = ?";
-        try (Connection conn = DBConnection.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             ps.executeUpdate();
         } catch (SQLException ex) {
@@ -133,7 +136,8 @@ public class LoanDAO implements CrudOperations<Loan> {
     public boolean issuePending(int loanId, double rate, LocalDate issued, LocalDate due) {
         String sql = "UPDATE loans SET interest_rate = ?, date_issued = ?, due_date = ?, status = 'ACTIVE' "
                 + "WHERE loan_id = ? AND status = 'PENDING'";
-        try (Connection conn = DBConnection.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setDouble(1, rate);
             ps.setDate(2, Date.valueOf(issued));
             ps.setDate(3, Date.valueOf(due));
@@ -154,7 +158,8 @@ public class LoanDAO implements CrudOperations<Loan> {
      */
     public boolean changeStatus(int loanId, String expectedCurrent, String newStatus) {
         String sql = "UPDATE loans SET status = ? WHERE loan_id = ? AND status = ?";
-        try (Connection conn = DBConnection.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, newStatus);
             ps.setInt(2, loanId);
             ps.setString(3, expectedCurrent);
@@ -164,27 +169,11 @@ public class LoanDAO implements CrudOperations<Loan> {
         }
     }
 
-    // TEMP: replace with Person B's CONFIRMED-only total once it is on master.
-    public BigDecimal getConfirmedSavings(int memberId) {
-        String sql = "SELECT COALESCE(SUM(amount), 0) FROM contributions "
-                + "WHERE member_id = ? AND status = 'CONFIRMED'";
-        try (Connection conn = DBConnection.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, memberId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next() && rs.getBigDecimal(1) != null) {
-                    return rs.getBigDecimal(1);
-                }
-            }
-        } catch (SQLException ex) {
-            throw new DataAccessException("Could not total the member's savings", ex);
-        }
-        return BigDecimal.ZERO;
-    }
     // --- helpers-------
-
     private List<Loan> queryLoans(String sql, String errorMessage, Object... params) {
         List<Loan> loans = new ArrayList<>();
-        try (Connection conn = DBConnection.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
             for (int i = 0; i < params.length; i++) {
                 ps.setObject(i + 1, params[i]);
             }

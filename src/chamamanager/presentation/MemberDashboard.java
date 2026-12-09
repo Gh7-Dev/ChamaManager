@@ -74,7 +74,7 @@ public class MemberDashboard extends JFrame {
     private void openLoans() {
         JFrame f = new JFrame("My Loans");
         f.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        f.add(new LoanPanel(loanService, member.getId(), member.getRole()));
+        f.add(new LoanPanel(loanService, member.getId(), member));
         f.setSize(860, 440);
         f.setLocationRelativeTo(this);
         f.addWindowListener(new WindowAdapter() {

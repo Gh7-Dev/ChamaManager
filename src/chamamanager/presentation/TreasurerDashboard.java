@@ -44,8 +44,8 @@ public class TreasurerDashboard extends JFrame {
 
         add(Theme.header("Welcome, " + treasurer.getFullName()), BorderLayout.NORTH);
 
-        loanPanel = new LoanPanel(loanService, treasurer.getId(), treasurer.getRole());
-        repaymentPanel = new RecordRepaymentPanel(loanService, treasurer.getRole());
+        loanPanel = new LoanPanel(loanService, treasurer.getId(), treasurer);
+        repaymentPanel = new RecordRepaymentPanel(loanService, treasurer);
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Pending Contributions", buildPendingPanel());

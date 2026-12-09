@@ -25,7 +25,8 @@ public class RepaymentDAO implements CrudOperations<Repayment> {
     public void create(Repayment item) {
         String sql = "INSERT INTO repayments "
                 + "(loan_id, amount_paid, date_paid) VALUES (?, ?, ?)";
-        try (Connection conn = DBConnection.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, item.getLoanId());
             ps.setDouble(2, item.getAmountPaid());
             ps.setDate(3, Date.valueOf(item.getDatePaid()));
@@ -38,7 +39,8 @@ public class RepaymentDAO implements CrudOperations<Repayment> {
     @Override
     public Repayment getById(int id) {
         String sql = "SELECT * FROM repayments WHERE repayment_id = ?";
-        try (Connection conn = DBConnection.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
@@ -55,7 +57,9 @@ public class RepaymentDAO implements CrudOperations<Repayment> {
     public List<Repayment> getAll() {
         List<Repayment> repayments = new ArrayList<>();
         String sql = "SELECT * FROM repayments ORDER BY repayment_id";
-        try (Connection conn = DBConnection.getConnection(); Statement st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
+        try (Connection conn = DBConnection.getConnection();
+                Statement st = conn.createStatement();
+                ResultSet rs = st.executeQuery(sql)) {
             while (rs.next()) {
                 repayments.add(mapRow(rs));
             }
@@ -69,7 +73,8 @@ public class RepaymentDAO implements CrudOperations<Repayment> {
     public void update(Repayment item) {
         String sql = "UPDATE repayments SET loan_id = ?, amount_paid = ?, "
                 + "date_paid = ? WHERE repayment_id = ?";
-        try (Connection conn = DBConnection.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, item.getLoanId());
             ps.setDouble(2, item.getAmountPaid());
             ps.setDate(3, Date.valueOf(item.getDatePaid()));
@@ -83,7 +88,8 @@ public class RepaymentDAO implements CrudOperations<Repayment> {
     @Override
     public void delete(int id) {
         String sql = "DELETE FROM repayments WHERE repayment_id = ?";
-        try (Connection conn = DBConnection.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             ps.executeUpdate();
         } catch (SQLException ex) {
@@ -95,7 +101,8 @@ public class RepaymentDAO implements CrudOperations<Repayment> {
     public List<Repayment> getByLoanId(int loanId) {
         List<Repayment> repayments = new ArrayList<>();
         String sql = "SELECT * FROM repayments WHERE loan_id = ? ORDER BY date_paid, repayment_id";
-        try (Connection conn = DBConnection.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, loanId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -110,7 +117,8 @@ public class RepaymentDAO implements CrudOperations<Repayment> {
 
     public BigDecimal sumByLoanId(int loanId) {
         String sql = "SELECT COALESCE(SUM(amount_paid), 0) FROM repayments WHERE loan_id = ?";
-        try (Connection conn = DBConnection.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, loanId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next() && rs.getBigDecimal(1) != null) {
