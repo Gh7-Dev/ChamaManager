@@ -19,13 +19,15 @@ import javax.swing.*;
 public class RecordContributionPanel extends JFrame {
 
     private static final String HINT = "New contributions stay PENDING until the Treasurer approves them.";
+    private static final int MESSAGE_WIDTH = 440;  // footer message area, wraps inside this
+    private static final int MAX_MESSAGE_CHARS = 140; // longer text is shortened (full text in tooltip)
 
     private final ContributionService service = new ContributionService();
     private final JTextField memberIdField = new JTextField(15);
     private final JTextField amountField = new JTextField(15);
     private final JTextField dateField = new JTextField(LocalDate.now().toString(), 15);
     private final JSpinner periodPicker = new JSpinner(new SpinnerDateModel());
-    private final JLabel messageLabel = new JLabel(HINT);
+    private final JLabel messageLabel = new JLabel();
 
     public RecordContributionPanel() {
         super("Record Contribution");
@@ -51,7 +53,11 @@ public class RecordContributionPanel extends JFrame {
         saveBtn.addActionListener(e -> save());
         clearBtn.addActionListener(e -> clear());
 
-        messageLabel.setForeground(Theme.MUTED);
+        // Room for two wrapped lines so a long message is never cut off
+        messageLabel.setVerticalAlignment(SwingConstants.TOP);
+        int lineHeight = messageLabel.getFontMetrics(messageLabel.getFont()).getHeight();
+        messageLabel.setPreferredSize(new Dimension(MESSAGE_WIDTH, lineHeight * 2));
+        showMessage(HINT, Theme.MUTED);
 
         add(Theme.header("Record Contribution"), BorderLayout.NORTH);
         add(form, BorderLayout.CENTER);
@@ -119,8 +125,14 @@ public class RecordContributionPanel extends JFrame {
     }
 
     private void showMessage(String msg, Color colour) {
+        String text = msg == null ? "" : msg;
+        String shown = text.length() > MAX_MESSAGE_CHARS
+                ? text.substring(0, MAX_MESSAGE_CHARS - 3) + "..." : text;
         messageLabel.setForeground(colour);
-        messageLabel.setText(msg);
+        messageLabel.setText("<html><body style='width:" + (MESSAGE_WIDTH - 10) + "px'>"
+                + shown.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                + "</body></html>");
+        messageLabel.setToolTipText(text); // full text on hover
     }
 
     private void error(String msg) {
