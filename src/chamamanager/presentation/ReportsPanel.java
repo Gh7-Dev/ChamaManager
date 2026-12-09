@@ -1,13 +1,16 @@
 package chamamanager.presentation;
 
 import chamamanager.dao.LoanDAO;
+import chamamanager.dao.MemberDAO;
 import chamamanager.dao.RepaymentDAO;
 import chamamanager.logic.ContributionService;
 import chamamanager.logic.LoanService;
 import chamamanager.logic.LoanService.ArrearsEntry;
+import chamamanager.logic.MemberService;
 import chamamanager.model.Contribution;
 import chamamanager.model.Contribution.Status;
 import chamamanager.model.Loan;
+import chamamanager.model.Member;
 
 import java.awt.*;
 import java.io.ByteArrayOutputStream;
@@ -15,30 +18,48 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.nio.charset.StandardCharsets;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
 /**
  * Screen 8: reports. Total savings, active loans and arrears, each viewable
- * and exportable (CSV / PDF). Talks to ContributionService and LoanService only.
+ * and exportable (CSV / PDF). Talks to ContributionService, LoanService and
+ * MemberService only.
+ *
+ * Every table starts with Member ID, Member Name, then the record's own ID.
+ * The status column is always last; its index is taken from the column array
+ * so the colours and the columns cannot drift apart. CSV and PDF exports use
+ * exactly the same columns, in the same order, as the table on screen.
  */
 public class ReportsPanel extends JFrame {
 
-    private static final String[] CONTRIB_COLS = {"ID", "Member", "Amount", "Date paid", "Period", "Status"};
-    private static final String[] LOAN_COLS = {"Loan", "Member", "Principal", "Rate", "Total payable",
-        "Outstanding", "Issued", "Due", "Status"};
-    private static final String[] ARREARS_COLS = {"Loan", "Member", "Due date", "Days overdue",
-        "Outstanding", "Status"};
+    private static final String[] CONTRIB_COLS = {"Member ID", "Member Name", "Contribution ID",
+        "Amount", "Date paid", "Period", "Status"};
+    private static final String[] LOAN_COLS = {"Member ID", "Member Name", "Loan ID", "Principal",
+        "Rate", "Total payable", "Outstanding", "Issued", "Due", "Status"};
+    private static final String[] ARREARS_COLS = {"Member ID", "Member Name", "Loan ID", "Due date",
+        "Days overdue", "Outstanding", "Status"};
     private static final String[] TAB_NAMES = {"contributions", "loans", "arrears"};
+
+    /** Columns shown right-aligned in the PDF (numbers). */
+    private static final Set<String> RIGHT_ALIGNED = new HashSet<>(Arrays.asList(
+            "Amount", "Principal", "Rate", "Total payable", "Outstanding", "Days overdue"));
 
     private final ContributionService contributionService = new ContributionService();
     private final LoanService loanService = new LoanService(new LoanDAO(), new RepaymentDAO());
+    private final MemberService memberService = new MemberService(new MemberDAO());
 
     private final DefaultTableModel contribModel = readOnlyModel(CONTRIB_COLS);
     private final DefaultTableModel loanModel = readOnlyModel(LOAN_COLS);
@@ -52,6 +73,9 @@ public class ReportsPanel extends JFrame {
     private final JLabel activeValue = new JLabel("-");
     private final JLabel arrearsValue = new JLabel("-");
     private final JLabel messageLabel = new JLabel(" ");
+
+    /** member id -> full name, loaded once per refresh. */
+    private final Map<Integer, String> memberNames = new HashMap<>();
 
     private List<Contribution> currentContributions = new ArrayList<>();
     private List<Loan> currentLoans = new ArrayList<>();
@@ -78,11 +102,14 @@ public class ReportsPanel extends JFrame {
         filterRow.add(filterBox);
         JPanel contribTab = new JPanel(new BorderLayout());
         contribTab.add(filterRow, BorderLayout.NORTH);
-        contribTab.add(Theme.tablePanel("Contributions", new JTable(contribModel), 5), BorderLayout.CENTER);
+        contribTab.add(Theme.tablePanel("Contributions", new JTable(contribModel),
+                CONTRIB_COLS.length - 1), BorderLayout.CENTER);
 
         tabs.addTab("Contributions", contribTab);
-        tabs.addTab("Loans", Theme.tablePanel("All loans", new JTable(loanModel), 8));
-        tabs.addTab("Arrears", Theme.tablePanel("Loans in arrears", new JTable(arrearsModel), 5));
+        tabs.addTab("Loans", Theme.tablePanel("All loans", new JTable(loanModel),
+                LOAN_COLS.length - 1));
+        tabs.addTab("Arrears", Theme.tablePanel("Loans in arrears", new JTable(arrearsModel),
+                ARREARS_COLS.length - 1));
 
         JPanel centre = new JPanel(new BorderLayout());
         Theme.padPage(centre);
@@ -103,7 +130,7 @@ public class ReportsPanel extends JFrame {
         csvBtn.addActionListener(e -> export(true));
         pdfBtn.addActionListener(e -> export(false));
 
-        setSize(960, 600);
+        setSize(1040, 600);
         setLocationRelativeTo(null);
         load();
     }
@@ -112,6 +139,7 @@ public class ReportsPanel extends JFrame {
     private void load() {
         try {
             loanService.refreshLoanStatuses(); // marks long-overdue loans DEFAULTED first
+            loadMemberNames();
             loadContributions();
             loadLoans();
             loadArrears();
@@ -122,6 +150,26 @@ public class ReportsPanel extends JFrame {
         }
     }
 
+    /** Loads every member once; rows then look their name up in the map. */
+    private void loadMemberNames() {
+        memberNames.clear();
+        try {
+            List<Member> members = memberService.getAllMembers();
+            if (members != null) {
+                for (Member m : members) {
+                    memberNames.put(m.getId(), m.getFullName());
+                }
+            }
+        } catch (RuntimeException ex) {
+            // names stay empty; rows show "-" instead of breaking the report
+        }
+    }
+
+    private String nameOf(int memberId) {
+        String name = memberNames.get(memberId);
+        return name == null || name.trim().isEmpty() ? "-" : name.trim();
+    }
+
     private void loadContributions() {
         try {
             String f = (String) filterBox.getSelectedItem();
@@ -130,9 +178,7 @@ public class ReportsPanel extends JFrame {
                     : contributionService.getByStatus(Status.valueOf(f));
             contribModel.setRowCount(0);
             for (Contribution c : currentContributions) {
-                contribModel.addRow(new Object[]{c.getId(), c.getMemberId(), kes(c.getAmount()),
-                    text(c.getContributionDate()), text(c.getPeriod()),
-                    c.getStatus() == null ? "-" : c.getStatus().name()});
+                contribModel.addRow(contributionCells(c, true));
             }
         } catch (RuntimeException ex) {
             showMessage("Database error: " + ex.getMessage(), Theme.RED);
@@ -162,19 +208,33 @@ public class ReportsPanel extends JFrame {
     }
 
     // ------------------------------------------------------------ row builders
+    // The cell order here MUST match the *_COLS arrays above.
     // display = true gives "KES 1,234.00"; false gives plain numbers for files.
+    private String[] contributionCells(Contribution c, boolean display) {
+        return new String[]{
+            String.valueOf(c.getMemberId()),
+            nameOf(c.getMemberId()),
+            String.valueOf(c.getId()),
+            money(c.getAmount(), display),
+            text(c.getContributionDate()),
+            text(c.getPeriod()),
+            c.getStatus() == null ? "-" : c.getStatus().name()
+        };
+    }
+
     private String[] loanCells(Loan l, boolean display) {
         BigDecimal principal = BigDecimal.valueOf(l.getPrincipal());
         BigDecimal payable = loanService.getTotalPayable(l);
         BigDecimal outstanding = loanService.getOutstandingBalance(l);
         double ratePct = l.getInterestRate() * 100;
         return new String[]{
-            String.valueOf(l.getId()),
             String.valueOf(l.getMemberId()),
-            display ? kes(principal) : plain(principal),
+            nameOf(l.getMemberId()),
+            String.valueOf(l.getId()),
+            money(principal, display),
             display ? String.format("%.1f%%", ratePct) : plain(BigDecimal.valueOf(ratePct)),
-            display ? kes(payable) : plain(payable),
-            display ? kes(outstanding) : plain(outstanding),
+            money(payable, display),
+            money(outstanding, display),
             text(l.getDateIssued()),
             text(l.getDueDate()),
             text(l.getStatus())
@@ -184,11 +244,12 @@ public class ReportsPanel extends JFrame {
     private String[] arrearsCells(ArrearsEntry e, boolean display) {
         Loan l = e.getLoan();
         return new String[]{
-            String.valueOf(l.getId()),
             String.valueOf(l.getMemberId()),
+            nameOf(l.getMemberId()),
+            String.valueOf(l.getId()),
             text(l.getDueDate()),
             String.valueOf(e.getDaysOverdue()),
-            display ? kes(e.getOutstanding()) : plain(e.getOutstanding()),
+            money(e.getOutstanding(), display),
             text(l.getStatus())
         };
     }
@@ -196,12 +257,41 @@ public class ReportsPanel extends JFrame {
     // ------------------------------------------------------------ export
     private void export(boolean csv) {
         int tab = tabs.getSelectedIndex();
-        int count = tab == 0 ? currentContributions.size()
-                : tab == 1 ? currentLoans.size() : currentArrears.size();
-        if (count == 0) {
-            showMessage("Nothing to export on this tab.", Theme.AMBER);
-            return;
+        String[] header;
+        String title;
+        String summary;
+        List<String[]> rows = new ArrayList<>();
+
+        if (tab == 0) {
+            header = CONTRIB_COLS;
+            title = "CHAMA MANAGER - CONTRIBUTIONS REPORT";
+            BigDecimal confirmed = BigDecimal.ZERO;
+            for (Contribution c : currentContributions) {
+                rows.add(contributionCells(c, false));
+                if (c.getStatus() == Status.CONFIRMED && c.getAmount() != null) {
+                    confirmed = confirmed.add(c.getAmount());
+                }
+            }
+            summary = "Records: " + rows.size() + "    Confirmed total: KES " + plain(confirmed);
+        } else if (tab == 1) {
+            header = LOAN_COLS;
+            title = "CHAMA MANAGER - LOANS REPORT";
+            for (Loan l : currentLoans) {
+                rows.add(loanCells(l, false));
+            }
+            summary = "Loans: " + rows.size();
+        } else {
+            header = ARREARS_COLS;
+            title = "CHAMA MANAGER - ARREARS REPORT";
+            BigDecimal total = BigDecimal.ZERO;
+            for (ArrearsEntry e : currentArrears) {
+                rows.add(arrearsCells(e, false));
+                total = total.add(e.getOutstanding());
+            }
+            summary = "Loans in arrears: " + rows.size() + "    Outstanding: KES " + plain(total);
         }
+
+        // An empty report is still exported (header only)
         JFileChooser fc = new JFileChooser();
         fc.setSelectedFile(new File(TAB_NAMES[tab] + (csv ? ".csv" : ".pdf")));
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
@@ -209,36 +299,10 @@ public class ReportsPanel extends JFrame {
         }
         File file = fc.getSelectedFile();
         try {
-            if (tab == 0) {
-                if (csv) {
-                    contributionService.exportCSV(currentContributions, file);
-                } else {
-                    contributionService.exportPDF(currentContributions, file);
-                }
-            } else if (tab == 1) {
-                List<String[]> rows = new ArrayList<>();
-                for (Loan l : currentLoans) {
-                    rows.add(loanCells(l, false));
-                }
-                if (csv) {
-                    writeCSV(file, LOAN_COLS, rows);
-                } else {
-                    writePDF(file, "CHAMA MANAGER - LOANS REPORT", LOAN_COLS, rows,
-                            "Loans: " + rows.size());
-                }
+            if (csv) {
+                writeCSV(file, header, rows);
             } else {
-                List<String[]> rows = new ArrayList<>();
-                BigDecimal total = BigDecimal.ZERO;
-                for (ArrearsEntry e : currentArrears) {
-                    rows.add(arrearsCells(e, false));
-                    total = total.add(e.getOutstanding());
-                }
-                if (csv) {
-                    writeCSV(file, ARREARS_COLS, rows);
-                } else {
-                    writePDF(file, "CHAMA MANAGER - ARREARS REPORT", ARREARS_COLS, rows,
-                            "Loans in arrears: " + rows.size() + "   Outstanding: " + plain(total));
-                }
+                writePDF(file, title, header, rows, summary);
             }
             showMessage("Exported to " + file.getName(), Theme.GREEN);
         } catch (Exception ex) {
@@ -264,6 +328,14 @@ public class ReportsPanel extends JFrame {
         return v.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 
+    /** Money for the screen ("KES 1,234.00") or for a file (1234.00). */
+    private static String money(BigDecimal v, boolean display) {
+        if (v == null) {
+            return display ? "-" : "";
+        }
+        return display ? kes(v) : plain(v);
+    }
+
     private static String text(Object o) {
         return o == null || o.toString().trim().isEmpty() ? "-" : o.toString();
     }
@@ -273,9 +345,7 @@ public class ReportsPanel extends JFrame {
         messageLabel.setText(msg);
     }
 
-    // ------------------------------------------------------------ file writing (CSV / PDF for loans and arrears)
-
-    /** Writes a header row and data rows as UTF-8 CSV. */
+    // ------------------------------------------------------------ CSV
     private static void writeCSV(File file, String[] header, List<String[]> rows) throws IOException {
         try (PrintWriter out = new PrintWriter(file, "UTF-8")) {
             out.println(csvLine(header));
@@ -285,46 +355,13 @@ public class ReportsPanel extends JFrame {
         }
     }
 
-    /** Writes a simple multi-page A4 PDF: title, aligned table, summary line. */
-    private static void writePDF(File file, String title, String[] header,
-            List<String[]> rows, String summary) throws IOException {
-        int[] widths = new int[header.length];
-        for (int i = 0; i < header.length; i++) {
-            widths[i] = header[i].length();
-        }
-        for (String[] row : rows) {
-            for (int i = 0; i < row.length && i < widths.length; i++) {
-                widths[i] = Math.max(widths[i], safe(row[i]).length());
-            }
-        }
-        int total = widths.length - 1;
-        for (int w : widths) {
-            total += w;
-        }
-        String rule = new String(new char[total]).replace('\0', '-');
-
-        List<String> lines = new ArrayList<>();
-        lines.add(title);
-        lines.add("");
-        lines.add(padRow(header, widths));
-        lines.add(rule);
-        for (String[] row : rows) {
-            lines.add(padRow(row, widths));
-        }
-        lines.add(rule);
-        lines.add(summary);
-        writeSimplePdf(lines, file);
-    }
-
-    // ----- helpers -----
-
     private static String csvLine(String[] cells) {
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < cells.length; i++) {
             if (i > 0) {
                 b.append(',');
             }
-            String c = safe(cells[i]);
+            String c = cells[i] == null ? "" : cells[i];
             if (c.contains(",") || c.contains("\"") || c.contains("\n")) {
                 c = "\"" + c.replace("\"", "\"\"") + "\"";
             }
@@ -333,51 +370,121 @@ public class ReportsPanel extends JFrame {
         return b.toString();
     }
 
-    private static String padRow(String[] cells, int[] widths) {
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i < widths.length; i++) {
-            if (i > 0) {
-                b.append(' ');
-            }
-            String c = i < cells.length ? safe(cells[i]) : "";
-            b.append(c);
-            for (int k = c.length(); k < widths[i]; k++) {
-                b.append(' ');
+    // ------------------------------------------------------------ PDF
+    // Landscape A4, Helvetica (bold for the title and column headings). Each
+    // column is as wide as its widest text and sits at its own x position.
+    // If a table is too wide for the page the font shrinks to fit.
+    private static final double PDF_W = 842;
+    private static final double PDF_H = 595;
+    private static final double PDF_MARGIN = 36;
+    private static final double PDF_FONT = 9;
+    private static final double PDF_COL_GAP = 14;
+
+    // Helvetica character widths (per 1000 units) for ASCII 32..126.
+    private static final int[] HELV_W = {
+        278, 278, 355, 556, 556, 889, 667, 222, 333, 333, 389, 584,
+        278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556,
+        556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722,
+        722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+        667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278,
+        278, 278, 469, 556, 222, 556, 556, 500, 556, 556, 278, 556,
+        556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500,
+        278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584
+    };
+
+    private static final int[] HELV_BOLD_W = {
+        278, 333, 474, 556, 556, 889, 722, 278, 333, 333, 389, 584,
+        278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556,
+        556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722,
+        722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778,
+        667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333,
+        278, 333, 584, 556, 278, 556, 611, 556, 611, 556, 333, 611,
+        611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556,
+        333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584
+    };
+    private static void writePDF(File file, String title, String[] header, List<String[]> rows,
+            String summary) throws IOException {
+        int n = header.length;
+        double[] textW = new double[n]; // widest text per column, for a 1pt font
+        for (int i = 0; i < n; i++) {
+            textW[i] = pdfWidth(header[i], true);
+        }
+        for (String[] row : rows) {
+            for (int i = 0; i < n && i < row.length; i++) {
+                textW[i] = Math.max(textW[i], pdfWidth(row[i], false));
             }
         }
-        return b.toString();
-    }
+        double sumText = 0;
+        for (double w : textW) {
+            sumText += w;
+        }
+        double avail = PDF_W - 2 * PDF_MARGIN - PDF_COL_GAP * (n - 1);
+        double size = Math.max(5, Math.min(PDF_FONT, avail / sumText));
 
-    private static String safe(String s) {
-        return s == null ? "" : s;
-    }
+        double[] colX = new double[n];
+        double[] colW = new double[n];
+        boolean[] right = new boolean[n];
+        double cx = PDF_MARGIN;
+        for (int i = 0; i < n; i++) {
+            colW[i] = textW[i] * size;
+            colX[i] = cx;
+            right[i] = RIGHT_ALIGNED.contains(header[i]);
+            cx += colW[i] + PDF_COL_GAP;
+        }
+        double tableRight = cx - PDF_COL_GAP;
+        double rowH = size * 1.7;
 
-    /** Minimal PDF writer: Courier 9pt, A4, 60 lines per page. */
-    private static void writeSimplePdf(List<String> lines, File file) throws IOException {
-        final int perPage = 60;
-        int pages = Math.max(1, (lines.size() + perPage - 1) / perPage);
+        List<String> contents = new ArrayList<>();
+        int next = 0;
+        boolean first = true;
+        do {
+            StringBuilder c = new StringBuilder();
+            double y = PDF_H - PDF_MARGIN;
+            if (first) {
+                pdfText(c, true, 14, PDF_MARGIN, y, title);
+                y -= 18;
+                pdfText(c, false, PDF_FONT, PDF_MARGIN, y, "Generated " + LocalDate.now());
+                y -= 28;
+                first = false;
+            }
+            for (int i = 0; i < n; i++) {
+                pdfCell(c, true, size, colX[i], colW[i], right[i], y, header[i]);
+            }
+            pdfRule(c, y - 4, tableRight);
+            y -= rowH;
+            // keep three rows of room at the bottom for the summary line
+            while (next < rows.size() && y >= PDF_MARGIN + 3 * rowH) {
+                String[] row = rows.get(next++);
+                for (int i = 0; i < n && i < row.length; i++) {
+                    pdfCell(c, false, size, colX[i], colW[i], right[i], y, row[i]);
+                }
+                y -= rowH;
+            }
+            if (next >= rows.size()) {
+                double lastBaseline = y + rowH;
+                pdfRule(c, lastBaseline - 5, tableRight);
+                pdfText(c, true, size, PDF_MARGIN, lastBaseline - 5 - rowH * 0.9, summary);
+            }
+            contents.add(c.toString());
+        } while (next < rows.size());
 
-        // Objects: 1 catalog, 2 page tree, 3 font, then for each page i: page = 4+2i, content = 5+2i
+        // Objects: 1 catalog, 2 page tree, 3 Helvetica, 4 Helvetica-Bold,
+        // then for each page i: page = 5+2i, content = 6+2i
+        int pages = contents.size();
         List<String> objs = new ArrayList<>();
         objs.add("<< /Type /Catalog /Pages 2 0 R >>");
         StringBuilder kids = new StringBuilder();
         for (int i = 0; i < pages; i++) {
-            kids.append(4 + 2 * i).append(" 0 R ");
+            kids.append(5 + 2 * i).append(" 0 R ");
         }
         objs.add("<< /Type /Pages /Kids [" + kids + "] /Count " + pages + " >>");
-        objs.add("<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>");
-
+        objs.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+        objs.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
         for (int i = 0; i < pages; i++) {
-            StringBuilder content = new StringBuilder("BT\n/F1 9 Tf\n12 TL\n40 800 Td\n");
-            int from = i * perPage;
-            int to = Math.min(lines.size(), from + perPage);
-            for (int k = from; k < to; k++) {
-                content.append('(').append(pdfEscape(lines.get(k))).append(") Tj\nT*\n");
-            }
-            content.append("ET");
-            objs.add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
-                    + "/Resources << /Font << /F1 3 0 R >> >> /Contents " + (5 + 2 * i) + " 0 R >>");
-            objs.add("<< /Length " + content.length() + " >>\nstream\n" + content + "\nendstream");
+            String content = contents.get(i);
+            objs.add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + (int) PDF_W + " " + (int) PDF_H + "] "
+                    + "/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents " + (6 + 2 * i) + " 0 R >>");
+            objs.add("<< /Length " + content.length() + " >>\nstream\n" + content + "endstream");
         }
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -401,6 +508,42 @@ public class ReportsPanel extends JFrame {
         try (FileOutputStream fos = new FileOutputStream(file)) {
             out.writeTo(fos);
         }
+    }
+
+    /** Width of a string in a 1pt font (multiply by the font size). */
+    private static double pdfWidth(String s, boolean bold) {
+        int[] w = bold ? HELV_BOLD_W : HELV_W;
+        double total = 0;
+        for (char ch : (s == null ? "" : s).toCharArray()) {
+            int code = (ch < 32 || ch > 126) ? '?' : ch; // same replacement pdfEscape makes
+            total += w[code - 32];
+        }
+        return total / 1000.0;
+    }
+
+    private static void pdfText(StringBuilder c, boolean bold, double size, double x, double y, String s) {
+        if (s == null || s.isEmpty()) {
+            return;
+        }
+        c.append("BT /").append(bold ? "F2" : "F1").append(' ').append(num(size)).append(" Tf ")
+                .append(num(x)).append(' ').append(num(y)).append(" Td (")
+                .append(pdfEscape(s)).append(") Tj ET\n");
+    }
+
+    /** Draws one cell, left- or right-aligned inside its column. */
+    private static void pdfCell(StringBuilder c, boolean bold, double size, double colX, double colW,
+            boolean right, double y, String s) {
+        double x = right ? colX + colW - pdfWidth(s, bold) * size : colX;
+        pdfText(c, bold, size, x, y, s);
+    }
+
+    private static void pdfRule(StringBuilder c, double y, double rightEdge) {
+        c.append("0.5 w ").append(num(PDF_MARGIN)).append(' ').append(num(y)).append(" m ")
+                .append(num(rightEdge)).append(' ').append(num(y)).append(" l S\n");
+    }
+
+    private static String num(double v) {
+        return String.format(Locale.ROOT, "%.2f", v);
     }
 
     /** Escapes text for a PDF string and replaces characters the built-in font cannot show. */
