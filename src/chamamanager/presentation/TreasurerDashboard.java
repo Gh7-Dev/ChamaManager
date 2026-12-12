@@ -44,8 +44,11 @@ public class TreasurerDashboard extends JFrame {
 
         add(Theme.header("Welcome, " + treasurer.getFullName()), BorderLayout.NORTH);
 
-        loanPanel = new LoanPanel(loanService, treasurer.getId(), treasurer.getRole());
-        repaymentPanel = new RecordRepaymentPanel(loanService, treasurer.getRole());
+        // This dashboard only exists for the treasurer, so the loan screens get the
+        // TREASURER role directly. (Member.getRole() always returns "MEMBER", which
+        // made LoanService treat the treasurer as an ordinary member.)
+        loanPanel = new LoanPanel(loanService, treasurer.getId(), LoanService.ROLE_TREASURER);
+        repaymentPanel = new RecordRepaymentPanel(loanService, LoanService.ROLE_TREASURER);
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Pending Contributions", buildPendingPanel());
