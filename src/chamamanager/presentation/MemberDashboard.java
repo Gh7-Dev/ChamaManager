@@ -66,7 +66,11 @@ public class MemberDashboard extends JFrame {
         contribBtn.addActionListener(e -> new RecordContributionPanel(member.getId()).setVisible(true));
         JButton loanBtn = new JButton("Loans / Apply");
         loanBtn.addActionListener(e -> openLoans());
-        add(Theme.footer(lblMessage, contribBtn, loanBtn, refreshBtn), BorderLayout.SOUTH);
+        JButton passwordBtn = new JButton("Change Password");
+        passwordBtn.addActionListener(e -> LoginFrame.promptChangePassword(this, member));
+        JButton logoutBtn = new JButton("Logout");
+        logoutBtn.addActionListener(e -> LoginFrame.logout(this));
+        add(Theme.footer(lblMessage, logoutBtn,passwordBtn,contribBtn, loanBtn, refreshBtn), BorderLayout.SOUTH);
 
         refresh();
     }

@@ -36,6 +36,14 @@ public class MemberService {
     public void registerMember(Member member) {
         memberDAO.create(member);
     }
+        /**
+     * Updates an existing member's details.
+     *
+     * @param member the member with updated values
+     */
+    public void updateMember(Member member) {
+        memberDAO.update(member);
+    }
 
     /**
      * Retrieves a member by identifier.
@@ -59,7 +67,9 @@ public class MemberService {
 public List<Member> searchMembers(String name) {
     return memberDAO.searchByName(name);
 }
-
+    public List<Member> searchMembersByNameOrId(String term) {
+        return memberDAO.searchByNameOrId(term);
+    }
 
     /**
      * Removes a member by identifier.
