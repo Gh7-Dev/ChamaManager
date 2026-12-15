@@ -7,6 +7,9 @@ import chamamanager.logic.ContributionService;
 import chamamanager.logic.LoanService;
 import chamamanager.model.Contribution;
 import chamamanager.model.Member;
+import chamamanager.dao.MemberDAO;
+import chamamanager.logic.MemberService;
+import java.util.List;
 import java.awt.*;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
@@ -68,13 +71,15 @@ public class TreasurerDashboard extends JFrame {
         JButton reportsBtn = new JButton("Reports");
         JButton passwordBtn = new JButton("Change Password");
         JButton logoutBtn = new JButton("Logout");
+        JButton viewMembersBtn = new JButton("Registered Members");   // <-- new
 
         recordBtn.addActionListener(e -> new RecordContributionPanel().setVisible(true));
         reportsBtn.addActionListener(e -> new ReportsPanel().setVisible(true));
         passwordBtn.addActionListener(e -> LoginFrame.promptChangePassword(this, treasurer));
         logoutBtn.addActionListener(e -> LoginFrame.logout(this));
+        viewMembersBtn.addActionListener(e -> showRegisteredMembers()); // <-- new
 
-        add(Theme.footer(totalLabel, logoutBtn, passwordBtn, recordBtn, reportsBtn), BorderLayout.SOUTH);
+        add(Theme.footer(totalLabel, logoutBtn, passwordBtn, viewMembersBtn, recordBtn, reportsBtn), BorderLayout.SOUTH);  // <-- changed
 
         refresh();
     }
@@ -130,5 +135,57 @@ public class TreasurerDashboard extends JFrame {
         } catch (DataAccessException ex) {
             JOptionPane.showMessageDialog(this, "Database error: " + ex.getMessage());
         }
+    }
+        /** Opens a read-only table of every registered member. */
+    private void showRegisteredMembers() {
+        DefaultTableModel model = new DefaultTableModel(
+                new String[]{"ID", "Full Name", "Username", "Phone", "Role", "Date Joined"}, 0) {
+            @Override
+            public boolean isCellEditable(int r, int c) {
+                return false;
+            }
+        };
+        JTable table = new JTable(model);
+
+        try {
+            List<Member> members = new MemberService(new MemberDAO()).getAllMembers();
+            for (Member m : members) {
+                model.addRow(new Object[]{
+                    m.getId(),
+                    orDash(m.getFullName()),
+                    orDash(m.getUsername()),
+                    orDash(m.getPhone()),
+                    orDash(m.getRole()),
+                    m.getDateJoined() == null ? "-" : m.getDateJoined().toString()
+                });
+            }
+
+            JDialog dialog = new JDialog(this, "Registered Members", true);
+            dialog.setLayout(new BorderLayout(0, 8));
+            dialog.add(Theme.header("Registered Members"), BorderLayout.NORTH);
+
+            JPanel center = new JPanel(new BorderLayout());
+            Theme.padPage(center);
+            center.add(Theme.tablePanel("All registered members", table, -1), BorderLayout.CENTER);
+            table.getColumnModel().getColumn(0).setMaxWidth(60); // narrow ID column
+            dialog.add(center, BorderLayout.CENTER);
+
+            JLabel count = new JLabel(members.size() + " member(s) registered");
+            count.setForeground(Theme.MUTED);
+            JButton closeBtn = new JButton("Close");
+            closeBtn.addActionListener(e -> dialog.dispose());
+            dialog.add(Theme.footer(count, closeBtn), BorderLayout.SOUTH);
+
+            dialog.setSize(760, 420);
+            dialog.setLocationRelativeTo(this);
+            dialog.setVisible(true);
+
+        } catch (DataAccessException ex) {
+            JOptionPane.showMessageDialog(this, "Database error: " + ex.getMessage());
+        }
+    }
+
+    private static String orDash(String s) {
+        return (s == null || s.trim().isEmpty()) ? "-" : s;
     }
 }
