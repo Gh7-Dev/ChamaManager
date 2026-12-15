@@ -64,11 +64,17 @@ public class TreasurerDashboard extends JFrame {
         center.add(tabs, BorderLayout.CENTER);
         add(center, BorderLayout.CENTER);
 
-        JButton recordBtn = new JButton("Record Contribution");
+                JButton recordBtn = new JButton("Record Contribution");
         JButton reportsBtn = new JButton("Reports");
+        JButton passwordBtn = new JButton("Change Password");
+        JButton logoutBtn = new JButton("Logout");
+
         recordBtn.addActionListener(e -> new RecordContributionPanel().setVisible(true));
         reportsBtn.addActionListener(e -> new ReportsPanel().setVisible(true));
-        add(Theme.footer(totalLabel, recordBtn, reportsBtn), BorderLayout.SOUTH);
+        passwordBtn.addActionListener(e -> LoginFrame.promptChangePassword(this, treasurer));
+        logoutBtn.addActionListener(e -> LoginFrame.logout(this));
+
+        add(Theme.footer(totalLabel, logoutBtn, passwordBtn, recordBtn, reportsBtn), BorderLayout.SOUTH);
 
         refresh();
     }

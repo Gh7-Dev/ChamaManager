@@ -80,17 +80,20 @@ public class MemberDAO implements CrudOperations<Member> {
         return members;
     }
 
-    @Override
+        @Override
     public void update(Member item) {
         String sql = "UPDATE members SET full_name = ?, username = ?, "
-                + "password_hash = ?, phone = ?, date_joined = ? WHERE member_id = ?";
+                + "password_hash = ?, phone = ?, date_joined = ?, role = ? "
+                + "WHERE member_id = ?";
         try (Connection conn = DBConnection.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, item.getFullName());
             ps.setString(2, item.getUsername());
             ps.setString(3, item.getPasswordHash());
             ps.setString(4, item.getPhone());
-            ps.setDate(5, Date.valueOf(item.getDateJoined()));
-            ps.setInt(6, item.getId());
+            LocalDate joined = item.getDateJoined();
+            ps.setDate(5, joined == null ? null : Date.valueOf(joined));
+            ps.setString(6, item.getRole());
+            ps.setInt(7, item.getId());
             ps.executeUpdate();
         } catch (SQLException ex) {
             throw new DataAccessException("Could not update the member details", ex);
@@ -157,6 +160,17 @@ public Member findByUsername(String username) {
 
     return null;
 }
+    public void updatePassword(int id, String passwordHash) {
+        String sql = "UPDATE members SET password_hash = ? WHERE member_id = ?";
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, passwordHash);
+            ps.setInt(2, id);
+            ps.executeUpdate();
+        } catch (SQLException ex) {
+            throw new DataAccessException("Could not update the password", ex);
+        }
+    }
 
     
 public List<Member> searchByName(String name) {
@@ -180,9 +194,45 @@ public List<Member> searchByName(String name) {
                 "Could not search members by name", ex
         );
     }
-
-    return members;
+    return members;     
 }
+            /**
+     * Finds members whose name contains the text, or whose ID equals it
+     * (when the text is a whole number).
+     */
+     public List<Member> searchByNameOrId(String term) {
+        List<Member> members = new ArrayList<>();
+        String sql = "SELECT * FROM members WHERE full_name LIKE ? OR member_id = ?";
 
+        int id = -1; // -1 never matches a real member ID
+        try {
+            id = Integer.parseInt(term.trim());
+        } catch (NumberFormatException ignored) {
+            // not a number: search by name only
+        }
+
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setString(1, "%" + term.trim() + "%");
+            ps.setInt(2, id);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    members.add(mapRow(rs));
+                }
+            }
+
+        } catch (SQLException ex) {
+            throw new DataAccessException(
+                    "Could not search members by name or ID", ex
+            );
+        }
+
+        return members;
+    
+    }
+
+    
+}
     // Additional lookup methods pending — to be added once finalized.
-}
