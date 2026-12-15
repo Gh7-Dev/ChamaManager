@@ -1,176 +1,337 @@
 package chamamanager.presentation;
-import chamamanager.util.PasswordHasher;
+
 import chamamanager.dao.MemberDAO;
-import chamamanager.model.Member;
+import chamamanager.exceptions.DataAccessException;
 import chamamanager.logic.MemberService;
+import chamamanager.model.Member;
+import chamamanager.util.PasswordHasher;
+import java.awt.*;
+import java.sql.SQLException;
+import java.sql.SQLIntegrityConstraintViolationException;
 import java.time.LocalDate;
-import javax.swing.table.DefaultTableModel;
 import java.util.List;
 import javax.swing.*;
-import java.awt.*;
+import javax.swing.border.TitledBorder;
+import javax.swing.table.DefaultTableModel;
 
 public class ManageMembersPanel extends JPanel {
 
-    private JTextField txtName;
-    private JTextField txtUsername;
-    private JTextField txtPhone;
-    private JPasswordField txtPassword;
-    private JTextField txtSearch;
+    private static final String[] COLUMNS = {"ID", "Full Name", "Username", "Phone", "Role", "Joined"};
 
-    private JButton btnSave;
-    private JButton btnUpdate;
-    private JButton btnDelete;
-    private JButton btnSearch;
+    private final JTextField txtName = new JTextField(18);
+    private final JTextField txtUsername = new JTextField(18);
+    private final JTextField txtPhone = new JTextField(18);
+    private final JPasswordField txtPassword = new JPasswordField(18);
+    private final JTextField txtSearch = new JTextField(20);
 
-    private JTable memberTable;
+    private final JButton btnSave = new JButton("Save");
+    private final JButton btnUpdate = new JButton("Update");
+    private final JButton btnDelete = new JButton("Delete");
+    private final JButton btnClear = new JButton("Clear");
+    private final JButton btnSearch = new JButton("Search");
+    private final JButton btnRefresh = new JButton("Refresh");
 
-    private MemberService memberService;
+    private final DefaultTableModel tableModel = new DefaultTableModel(COLUMNS, 0) {
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return false;
+        }
+    };
+    private final JTable memberTable = new JTable(tableModel);
+    private final JLabel lblMessage = new JLabel(" ");
+
+    private final MemberService memberService;
 
     public ManageMembersPanel() {
 
-       memberService = new MemberService(new MemberDAO());
+        memberService = new MemberService(new MemberDAO());
 
-        setLayout(null);
+        setLayout(new BorderLayout(0, 8));
+        add(Theme.header("Manage Members"), BorderLayout.NORTH);
 
-        // Title
-        JLabel lblTitle = new JLabel("Manage Members");
-        lblTitle.setBounds(30, 20, 250, 30);
-        lblTitle.setFont(new Font("Arial", Font.BOLD, 20));
-        add(lblTitle);
+        JPanel center = new JPanel(new BorderLayout(0, 8));
+        Theme.padPage(center);
+        center.add(buildForm(), BorderLayout.NORTH);
+        center.add(buildTablePanel(), BorderLayout.CENTER);
+        add(center, BorderLayout.CENTER);
 
-        // Name
-        JLabel lblName = new JLabel("Full Name:");
-        lblName.setBounds(30, 70, 100, 25);
-        add(lblName);
+        // Primary actions on the right, Refresh last
+        add(Theme.footer(lblMessage, btnClear, btnDelete, btnUpdate, btnSave, btnRefresh),
+                BorderLayout.SOUTH);
 
-        txtName = new JTextField();
-        txtName.setBounds(130, 70, 200, 25);
-        add(txtName);
+        memberTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        memberTable.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                fillFormFromSelection();
+            }
+        });
 
-        // Username
-        JLabel lblUsername = new JLabel("Username:");
-        lblUsername.setBounds(30, 110, 100, 25);
-        add(lblUsername);
-
-        txtUsername = new JTextField();
-        txtUsername.setBounds(130, 110, 200, 25);
-        add(txtUsername);
-
-        // Phone
-        JLabel lblPhone = new JLabel("Phone:");
-        lblPhone.setBounds(30, 150, 100, 25);
-        add(lblPhone);
-
-        txtPhone = new JTextField();
-        txtPhone.setBounds(130, 150, 200, 25);
-        add(txtPhone);
-        
-        //Password
-        JLabel lbnPassword = new JLabel("Password");
-        lbnPassword.setBounds(30,190,100,25);
-        add(lbnPassword);
-        
-        txtPassword = new JPasswordField();
-        txtPassword.setBounds(130,190,200,25);
-        add(txtPassword);
-
-        // Buttons
-        btnSave = new JButton("Save");
-        btnSave.setBounds(30, 230, 90, 30);
-        add(btnSave);
         btnSave.addActionListener(e -> saveMember());
+        btnUpdate.addActionListener(e -> updateMember());
+        btnDelete.addActionListener(e -> deleteMember());
+        btnClear.addActionListener(e -> clearForm());
+        btnSearch.addActionListener(e -> loadMembers());
+        txtSearch.addActionListener(e -> loadMembers());
+        btnRefresh.addActionListener(e -> loadMembers());
 
-        btnUpdate = new JButton("Update");
-        btnUpdate.setBounds(130, 230, 90, 30);
-        add(btnUpdate);
-
-        btnDelete = new JButton("Delete");
-        btnDelete.setBounds(230, 230, 90, 30);
-        add(btnDelete);
-
-        // Search
-        JLabel lblSearch = new JLabel("Search:");
-        lblSearch.setBounds(30, 280, 100, 25);
-        add(lblSearch);
-
-        txtSearch = new JTextField();
-        txtSearch.setBounds(130, 280, 200, 25);
-        add(txtSearch);
-
-        btnSearch = new JButton("Search");
-        btnSearch.setBounds(340, 280, 90, 25);
-        add(btnSearch);
-        btnSearch.addActionListener(e -> searchMembers());
-
-        // Table
-        memberTable = new JTable();
-        JScrollPane scrollPane = new JScrollPane(memberTable);
-        scrollPane.setBounds(30, 320, 500, 180);
-        add(scrollPane);
+        loadMembers();
     }
+
+    // ---------- layout ----------
+
+    private JPanel buildForm() {
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setBorder(new TitledBorder("Member details"));
+        addField(form, "Full name:", txtName, 0, 0);
+        addField(form, "Username:", txtUsername, 2, 0);
+        addField(form, "Phone:", txtPhone, 0, 1);
+        addField(form, "Password:", txtPassword, 2, 1);
+        txtPassword.setToolTipText("When updating, leave blank to keep the current password");
+        return form;
+    }
+
+    private void addField(JPanel form, String caption, JComponent field, int col, int row) {
+        GridBagConstraints c = new GridBagConstraints();
+        c.gridy = row;
+        c.insets = new Insets(4, 8, 4, 8);
+
+        c.gridx = col;
+        c.anchor = GridBagConstraints.WEST;
+        form.add(new JLabel(caption), c);
+
+        c.gridx = col + 1;
+        c.weightx = 1;
+        c.fill = GridBagConstraints.HORIZONTAL;
+        form.add(field, c);
+    }
+
+    private JPanel buildTablePanel() {
+        JPanel searchBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+        searchBar.add(new JLabel("Search by name or ID:"));
+        searchBar.add(txtSearch);
+        searchBar.add(btnSearch);
+
+        JPanel panel = Theme.tablePanel("Members", memberTable, -1);
+        panel.add(searchBar, BorderLayout.NORTH);
+        return panel;
+    }
+
+    // ---------- actions ----------
+
     private void saveMember() {
 
-    String name = txtName.getText();
-    String username = txtUsername.getText();
-    String phone = txtPhone.getText();
-    String password = new String(txtPassword.getPassword());
+        String name = txtName.getText().trim();
+        String username = txtUsername.getText().trim();
+        String phone = txtPhone.getText().trim();
+        String password = new String(txtPassword.getPassword());
 
-    if (name.isEmpty() || username.isEmpty() || phone.isEmpty() || password.isEmpty()) {
+        if (name.isEmpty() || username.isEmpty() || phone.isEmpty() || password.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Please fill in all fields.");
+            return;
+        }
+
+        try {
+            if (memberService.usernameExists(username)) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "That username is already taken. Choose another.",
+                        "Duplicate Username",
+                        JOptionPane.WARNING_MESSAGE
+                );
+                return;
+            }
+
+            Member member = new Member();
+            member.setFullName(name);
+            member.setUsername(username);
+            member.setPhone(phone);
+            member.setPasswordHash(PasswordHasher.hash(password));
+            member.setDateJoined(LocalDate.now());
+
+            memberService.registerMember(member);
+
+            clearForm();
+            loadMembers();
+            setMessage("Member saved successfully.", Theme.GREEN);
+
+        } catch (DataAccessException ex) {
+            showDatabaseError(ex);
+        }
+    }
+
+    private void updateMember() {
+
+        int row = memberTable.getSelectedRow();
+        if (row < 0) {
+            JOptionPane.showMessageDialog(this, "Select a member in the table first.");
+            return;
+        }
+        int id = (int) tableModel.getValueAt(row, 0);
+
+        String name = txtName.getText().trim();
+        String username = txtUsername.getText().trim();
+        String phone = txtPhone.getText().trim();
+        String password = new String(txtPassword.getPassword());
+
+        if (name.isEmpty() || username.isEmpty() || phone.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Name, username and phone are required.");
+            return;
+        }
+
+        try {
+            // Load the stored member so the hash, join date and role are kept
+            Member member = memberService.getMember(id);
+            if (member == null) {
+                JOptionPane.showMessageDialog(this, "That member no longer exists.");
+                loadMembers();
+                return;
+            }
+
+            if (!username.equals(member.getUsername()) && memberService.usernameExists(username)) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "That username is already taken. Choose another.",
+                        "Duplicate Username",
+                        JOptionPane.WARNING_MESSAGE
+                );
+                return;
+            }
+
+            member.setFullName(name);
+            member.setUsername(username);
+            member.setPhone(phone);
+            if (!password.isEmpty()) { // blank = keep the current password
+                member.setPasswordHash(PasswordHasher.hash(password));
+            }
+
+            memberService.updateMember(member);
+
+            clearForm();
+            loadMembers();
+            setMessage("Member updated.", Theme.GREEN);
+
+        } catch (DataAccessException ex) {
+            showDatabaseError(ex);
+        }
+    }
+
+    private void deleteMember() {
+
+        int row = memberTable.getSelectedRow();
+        if (row < 0) {
+            JOptionPane.showMessageDialog(this, "Select a member in the table first.");
+            return;
+        }
+        int id = (int) tableModel.getValueAt(row, 0);
+        String name = String.valueOf(tableModel.getValueAt(row, 1));
+
+        int choice = JOptionPane.showConfirmDialog(
+                this,
+                "Delete " + name + "? This cannot be undone.",
+                "Confirm Delete",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE
+        );
+        if (choice != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        try {
+            memberService.removeMember(id);
+            clearForm();
+            loadMembers();
+            setMessage("Member deleted.", Theme.GREEN);
+
+        } catch (DataAccessException ex) {
+            if (isForeignKeyViolation(ex)) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        name + " cannot be deleted because they have contributions or loans on record.",
+                        "Cannot Delete Member",
+                        JOptionPane.WARNING_MESSAGE
+                );
+            } else {
+                showDatabaseError(ex);
+            }
+        }
+    }
+
+    // ---------- helpers ----------
+
+    private void loadMembers() {
+        try {
+            List<Member> members = memberService.searchMembersByNameOrId(txtSearch.getText().trim());
+            tableModel.setRowCount(0);
+            for (Member m : members) {
+                tableModel.addRow(new Object[]{
+                    m.getId(),
+                    orDash(m.getFullName()),
+                    orDash(m.getUsername()),
+                    orDash(m.getPhone()),
+                    orDash(m.getRole()),
+                    m.getDateJoined() == null ? "-" : m.getDateJoined().toString()
+                });
+            }
+            setMessage(members.size() + " member(s) shown.", Theme.MUTED);
+        } catch (DataAccessException ex) {
+            showDatabaseError(ex);
+        }
+    }
+
+    private void fillFormFromSelection() {
+        int row = memberTable.getSelectedRow();
+        if (row < 0) {
+            return;
+        }
+        txtName.setText(fromDash(tableModel.getValueAt(row, 1)));
+        txtUsername.setText(fromDash(tableModel.getValueAt(row, 2)));
+        txtPhone.setText(fromDash(tableModel.getValueAt(row, 3)));
+        txtPassword.setText("");
+        setMessage("Editing member #" + tableModel.getValueAt(row, 0)
+                + " - leave password blank to keep it.", Theme.MUTED);
+    }
+
+    private void clearForm() {
+        txtName.setText("");
+        txtUsername.setText("");
+        txtPhone.setText("");
+        txtPassword.setText("");
+        memberTable.clearSelection();
+    }
+
+    private void setMessage(String text, Color colour) {
+        lblMessage.setText(text);
+        lblMessage.setForeground(colour);
+    }
+
+    private void showDatabaseError(DataAccessException ex) {
         JOptionPane.showMessageDialog(
                 this,
-                "Please fill in all fields."
+                "A database error occurred: " + ex.getMessage(),
+                "Database Error",
+                JOptionPane.ERROR_MESSAGE
         );
-        return;
     }
-    
-if (memberService.usernameExists(username)) {
-    JOptionPane.showMessageDialog(
-            this,
-            "That username is already taken. Choose another.",
-            "Duplicate Username",
-            JOptionPane.WARNING_MESSAGE
-    );
-    return;
-}
 
-
-    Member member = new Member();
-
-    member.setFullName(name);
-    member.setUsername(username);
-    member.setPhone(phone);
-    member.setPasswordHash(PasswordHasher.hash(password));
-    member.setDateJoined(LocalDate.now());
-
-    memberService.registerMember(member);
-
-    JOptionPane.showMessageDialog(
-            this,
-            "Member saved successfully."
-    );
-}
-    private void searchMembers(){
-        String name = txtSearch.getText();
-        List<Member> members = memberService.searchMembers(name);
-        String[]columns = {
-            "ID",
-            "Full Name",
-            "Username",
-            "Phone"
-        };
-     
-    DefaultTableModel model = new DefaultTableModel(columns,0);
-    for(Member member: members){
-      Object[] row = {
-          member.getId(),
-          member.getFullName(),
-          member.getUsername(),
-          member.getPhone()
-          
-      };
-      model.addRow(row);
+    /** True if the exception (or any cause) is a foreign-key / integrity failure. */
+    private static boolean isForeignKeyViolation(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof SQLIntegrityConstraintViolationException) {
+                return true;
+            }
+            if (t instanceof SQLException && ((SQLException) t).getErrorCode() == 1451) {
+                return true; // MySQL: cannot delete or update a parent row
+            }
+        }
+        return false;
     }
-    memberTable.setModel(model);
-             
+
+    private static String orDash(String s) {
+        return (s == null || s.trim().isEmpty()) ? "-" : s;
+    }
+
+    private static String fromDash(Object value) {
+        String s = value == null ? "" : value.toString();
+        return "-".equals(s) ? "" : s;
     }
 }

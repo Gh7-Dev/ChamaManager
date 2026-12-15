@@ -55,4 +55,24 @@ public Member login(String username, String password)
     public boolean verifyPassword(String password, String storedHash) {
         return PasswordHasher.verify(password, storedHash);
     }
+        /**
+     * Changes a member's password after checking the current one.
+     *
+     * @param memberId the member's identifier
+     * @param currentPassword the plain-text current password
+     * @param newPassword the plain-text new password
+     * @throws InvalidLoginException if the current password is wrong
+     */
+    public void changePassword(int memberId, String currentPassword,
+            String newPassword) throws InvalidLoginException {
+
+        Member member = memberDAO.getById(memberId);
+
+        if (member == null
+                || !verifyPassword(currentPassword, member.getPasswordHash())) {
+            throw new InvalidLoginException("Current password is incorrect");
+        }
+
+        memberDAO.updatePassword(memberId, PasswordHasher.hash(newPassword));
+    }
 }
