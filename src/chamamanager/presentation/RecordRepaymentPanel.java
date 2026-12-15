@@ -71,7 +71,7 @@ public class RecordRepaymentPanel extends JPanel {
         controls.add(new JLabel("Amount (KES):"));
         controls.add(amountField);
         controls.add(recordButton);
-        if (member != null && "TREASURER".equalsIgnoreCase(member.getRole())) {
+        if (member == null && "TREASURER".equalsIgnoreCase(member.getRole())) {
             amountField.setEnabled(false);
             recordButton.setEnabled(false);
             controls.add(new JLabel("Only the treasurer can record repayments."));
