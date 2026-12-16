@@ -34,6 +34,17 @@ public class TreasurerDashboard extends JFrame {
     private final JTable contribTable = new JTable(contribModel);
     private final JLabel totalLabel = new JLabel(" ");
 
+    private final MemberService memberService = new MemberService(new MemberDAO());
+    private final DefaultTableModel regModel = new DefaultTableModel(
+            new String[]{"ID", "Full name", "Username", "Phone", "Requested", "Status"}, 0) {
+        @Override
+        public boolean isCellEditable(int r, int c) {
+            return false;
+        }
+    };
+    private final JTable regTable = new JTable(regModel);
+    private ManageMembersPanel manageMembersPanel;
+
     private LoanPanel loanPanel;
     private RecordRepaymentPanel repaymentPanel;
 
@@ -52,7 +63,9 @@ public class TreasurerDashboard extends JFrame {
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Pending Contributions", buildPendingPanel());
-        tabs.addTab("Manage Members", new ManageMembersPanel());
+        tabs.addTab("Pending Registrations", buildRegistrationPanel());
+        manageMembersPanel = new ManageMembersPanel();
+        tabs.addTab("Manage Members", manageMembersPanel);
         tabs.addTab("Loans", loanPanel);
         tabs.addTab("Repayments", repaymentPanel);
         // Reload loan data whenever the treasurer switches tabs, so an approval
@@ -60,6 +73,7 @@ public class TreasurerDashboard extends JFrame {
         tabs.addChangeListener(e -> {
             loanPanel.refresh();
             repaymentPanel.refresh();
+            refreshRegistrations();
         });
 
         JPanel center = new JPanel(new BorderLayout());
@@ -82,6 +96,62 @@ public class TreasurerDashboard extends JFrame {
         add(Theme.footer(totalLabel, logoutBtn, passwordBtn, viewMembersBtn, recordBtn, reportsBtn), BorderLayout.SOUTH);  // <-- changed
 
         refresh();
+        refreshRegistrations();
+    }
+
+    private JPanel buildRegistrationPanel() {
+        JButton approve = new JButton("Approve");
+        JButton reject = new JButton("Reject");
+        approve.addActionListener(e -> decideRegistration(true));
+        reject.addActionListener(e -> decideRegistration(false));
+
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        buttons.add(approve);
+        buttons.add(reject);
+
+        JPanel p = new JPanel(new BorderLayout());
+        p.add(Theme.tablePanel("Registrations awaiting approval", regTable, 5), BorderLayout.CENTER);
+        p.add(buttons, BorderLayout.SOUTH);
+        return p;
+    }
+
+    private void decideRegistration(boolean approve) {
+        int row = regTable.getSelectedRow();
+        if (row < 0) {
+            JOptionPane.showMessageDialog(this, "Select a row first.");
+            return;
+        }
+        int id = (int) regTable.getValueAt(row, 0);
+        String name = String.valueOf(regTable.getValueAt(row, 1));
+        String question = approve
+                ? "Approve " + name + " as a member?"
+                : "Reject and delete the registration from " + name + "?";
+        if (JOptionPane.showConfirmDialog(this, question, "Confirm",
+                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+            return;
+        }
+        try {
+            boolean ok = approve ? memberService.approveMember(id) : memberService.rejectMember(id);
+            if (!ok) {
+                JOptionPane.showMessageDialog(this, "That registration is no longer pending.");
+            }
+            refreshRegistrations();
+            manageMembersPanel.loadMembers();
+        } catch (DataAccessException ex) {
+            JOptionPane.showMessageDialog(this, "Database error: " + ex.getMessage());
+        }
+    }
+
+    private void refreshRegistrations() {
+        try {
+            regModel.setRowCount(0);
+            for (Member m : memberService.getPendingMembers()) {
+                regModel.addRow(new Object[]{m.getId(), m.getFullName(), m.getUsername(),
+                    m.getPhone(), m.getDateJoined(), m.getStatus()});
+            }
+        } catch (DataAccessException ex) {
+            JOptionPane.showMessageDialog(this, "Database error: " + ex.getMessage());
+        }
     }
 
     private JPanel buildPendingPanel() {

@@ -41,6 +41,12 @@ public Member login(String username, String password)
         );
     }
 
+    if (Member.STATUS_PENDING.equals(member.getStatus())) {
+        throw new InvalidLoginException(
+                "Your registration is awaiting the treasurer's approval."
+        );
+    }
+
     return member;
 }
 
