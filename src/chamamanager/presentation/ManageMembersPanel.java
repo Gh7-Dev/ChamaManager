@@ -258,7 +258,7 @@ public class ManageMembersPanel extends JPanel {
 
     // ---------- helpers ----------
 
-    private void loadMembers() {
+    void loadMembers() {
         try {
             List<Member> members = memberService.searchMembersByNameOrId(txtSearch.getText().trim());
             tableModel.setRowCount(0);
