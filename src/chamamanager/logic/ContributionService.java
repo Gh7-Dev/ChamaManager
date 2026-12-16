@@ -1,6 +1,8 @@
 package chamamanager.logic;
 
 import chamamanager.dao.ContributionDAO;
+import chamamanager.dao.MemberDAO;
+import chamamanager.model.Member;
 import chamamanager.exceptions.DuplicateContributionException;
 import chamamanager.model.Contribution;
 import chamamanager.model.Contribution.Status;
@@ -24,6 +26,7 @@ import java.util.List;
 public class ContributionService {
 
     private final ContributionDAO dao = new ContributionDAO();
+    private final MemberDAO memberDao = new MemberDAO();
 
     // ----- Recording -----
 
@@ -35,6 +38,13 @@ public class ContributionService {
      */
     public boolean record(Contribution c) throws DuplicateContributionException {
         c.setPeriod(validatePeriod(c.getPeriod()));
+        Member member = memberDao.getById(c.getMemberId());
+        if (member == null) {
+            throw new IllegalArgumentException("There is no member with ID " + c.getMemberId() + ".");
+        }
+        if (Member.STATUS_PENDING.equals(member.getStatus())) {
+            throw new IllegalArgumentException("Member " + c.getMemberId() + " is still awaiting approval.");
+        }
         if (dao.existsForMemberAndPeriod(c.getMemberId(), c.getPeriod())) {
             throw new DuplicateContributionException("Member " + c.getMemberId() + " already has a contribution for " + c.getPeriod() + ".");
         }
