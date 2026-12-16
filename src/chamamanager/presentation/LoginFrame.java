@@ -2,7 +2,9 @@ package chamamanager.presentation;
 
 import chamamanager.exceptions.InvalidLoginException;
 import chamamanager.exceptions.DataAccessException;
+import chamamanager.dao.MemberDAO;
 import chamamanager.logic.AuthService;
+import chamamanager.logic.MemberService;
 import chamamanager.model.Member;
 import java.awt.*;
 import javax.swing.*;
@@ -12,6 +14,8 @@ public class LoginFrame extends JFrame {
     private static final int MIN_PASSWORD_LENGTH = 8;
     private static final String CARD_LANDING = "LANDING";
     private static final String CARD_LOGIN = "LOGIN";
+    private static final String CARD_ACCOUNT = "ACCOUNT";
+    private static final String CARD_REGISTER = "REGISTER";
 
     private final CardLayout cards = new CardLayout();
     private final JPanel cardPanel = new JPanel(cards);
@@ -22,7 +26,22 @@ public class LoginFrame extends JFrame {
     private final JButton btnStart = new JButton("Get Started");
     private final JButton btnBack = new JButton("Back");
 
+    // "Do you have an account?" page
+    private final JButton btnAccountBack = new JButton("Back");
+    private final JButton btnHaveAccount = new JButton("Log in");
+    private final JButton btnNoAccount = new JButton("Register");
+
+    // Registration page
+    private final JTextField txtRegName = new JTextField(16);
+    private final JTextField txtRegUsername = new JTextField(16);
+    private final JTextField txtRegPhone = new JTextField(16);
+    private final JPasswordField txtRegPassword = new JPasswordField(16);
+    private final JPasswordField txtRegConfirm = new JPasswordField(16);
+    private final JButton btnRegBack = new JButton("Back");
+    private final JButton btnRegister = new JButton("Register");
+
     private final AuthService authService = new AuthService();
+    private final MemberService memberService = new MemberService(new MemberDAO());
 
     public LoginFrame() {
 
@@ -33,10 +52,20 @@ public class LoginFrame extends JFrame {
 
         cardPanel.add(buildLandingPage(), CARD_LANDING);
         cardPanel.add(buildLoginPage(), CARD_LOGIN);
+        cardPanel.add(buildAccountPage(), CARD_ACCOUNT);
+        cardPanel.add(buildRegisterPage(), CARD_REGISTER);
         add(cardPanel);
 
-        btnStart.addActionListener(e -> showCard(CARD_LOGIN));
-        btnBack.addActionListener(e -> showCard(CARD_LANDING));
+        btnStart.addActionListener(e -> showCard(CARD_ACCOUNT));
+        btnBack.addActionListener(e -> showCard(CARD_ACCOUNT));
+        btnAccountBack.addActionListener(e -> showCard(CARD_LANDING));
+        btnHaveAccount.addActionListener(e -> showCard(CARD_LOGIN));
+        btnNoAccount.addActionListener(e -> showCard(CARD_REGISTER));
+        btnRegBack.addActionListener(e -> {
+            clearRegistration();
+            showCard(CARD_ACCOUNT);
+        });
+        btnRegister.addActionListener(e -> register());
         btnLogin.addActionListener(e -> login());
 
         showCard(CARD_LANDING);
@@ -46,7 +75,15 @@ public class LoginFrame extends JFrame {
     private void showCard(String name) {
         cards.show(cardPanel, name);
         // Enter key triggers the main button of whichever page is showing
-        getRootPane().setDefaultButton(CARD_LOGIN.equals(name) ? btnLogin : btnStart);
+        JButton main = btnStart;
+        if (CARD_LOGIN.equals(name)) {
+            main = btnLogin;
+        } else if (CARD_ACCOUNT.equals(name)) {
+            main = btnHaveAccount;
+        } else if (CARD_REGISTER.equals(name)) {
+            main = btnRegister;
+        }
+        getRootPane().setDefaultButton(main);
     }
 
     private JPanel buildForm() {
@@ -101,6 +138,81 @@ public class LoginFrame extends JFrame {
         hint.setForeground(Theme.MUTED);
         page.add(Theme.footer(hint, btnBack, btnLogin), BorderLayout.SOUTH);
         return page;
+    }
+
+    private JPanel buildAccountPage() {
+        JPanel page = new JPanel(new BorderLayout(0, 8));
+        page.add(Theme.header("Do you have an account?"), BorderLayout.NORTH);
+
+        JPanel body = new JPanel();
+        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+        Theme.padPage(body);
+        body.add(new JLabel("Log in if you already have an account."));
+        body.add(Box.createVerticalStrut(10));
+        body.add(new JLabel("New here? Register and wait for the treasurer to approve you."));
+        page.add(body, BorderLayout.CENTER);
+
+        page.add(Theme.footer(new JLabel(" "), btnAccountBack, btnNoAccount,
+                btnHaveAccount), BorderLayout.SOUTH);
+        return page;
+    }
+
+    private JPanel buildRegisterPage() {
+        JPanel page = new JPanel(new BorderLayout(0, 8));
+        page.add(Theme.header("Create an account"), BorderLayout.NORTH);
+
+        JPanel form = new JPanel(new GridBagLayout());
+        Theme.padPage(form);
+        addRow(form, "Full name:", txtRegName, 0);
+        addRow(form, "Username:", txtRegUsername, 1);
+        addRow(form, "Phone:", txtRegPhone, 2);
+        addRow(form, "Password:", txtRegPassword, 3);
+        addRow(form, "Confirm password:", txtRegConfirm, 4);
+        page.add(form, BorderLayout.CENTER);
+
+        JLabel hint = new JLabel("Password: at least " + MIN_PASSWORD_LENGTH + " characters.");
+        hint.setForeground(Theme.MUTED);
+        page.add(Theme.footer(hint, btnRegBack, btnRegister), BorderLayout.SOUTH);
+        return page;
+    }
+
+    private void register() {
+        String password = new String(txtRegPassword.getPassword());
+        if (!password.equals(new String(txtRegConfirm.getPassword()))) {
+            JOptionPane.showMessageDialog(this, "The passwords do not match.",
+                    "Registration", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        try {
+            memberService.registerPending(txtRegName.getText(),
+                    txtRegUsername.getText(), txtRegPhone.getText(), password);
+        } catch (IllegalArgumentException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(),
+                    "Registration", JOptionPane.WARNING_MESSAGE);
+            return;
+        } catch (DataAccessException ex) {
+            JOptionPane.showMessageDialog(this,
+                    "A database error occurred. Please try again.",
+                    "Database Error", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        JOptionPane.showMessageDialog(this,
+                "Registration sent. You can log in once the treasurer approves it.",
+                "Registration", JOptionPane.INFORMATION_MESSAGE);
+        txtUsername.setText(txtRegUsername.getText().trim());
+        txtPassword.setText("");
+        clearRegistration();
+        showCard(CARD_LOGIN);
+    }
+
+    private void clearRegistration() {
+        txtRegName.setText("");
+        txtRegUsername.setText("");
+        txtRegPhone.setText("");
+        txtRegPassword.setText("");
+        txtRegConfirm.setText("");
     }
 
     private static void addRow(JPanel form, String caption, JComponent field, int row) {
