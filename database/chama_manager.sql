@@ -26,9 +26,11 @@ CREATE TABLE members (
     phone         VARCHAR(20)   NOT NULL,
     role          VARCHAR(20)   NOT NULL DEFAULT 'MEMBER',
     date_joined   DATE          NOT NULL,
+    status        VARCHAR(20)   NOT NULL DEFAULT 'APPROVED',
     PRIMARY KEY (member_id),
     UNIQUE KEY uq_members_username (username),
-    CONSTRAINT chk_members_role CHECK (role IN ('MEMBER', 'TREASURER'))
+    CONSTRAINT chk_members_role CHECK (role IN ('MEMBER', 'TREASURER')),
+    CONSTRAINT chk_members_status CHECK (status IN ('PENDING', 'APPROVED'))
 ) ENGINE=InnoDB;
 
 -- ------------------------------------------------------------
